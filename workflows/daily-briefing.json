@@ -1,0 +1,858 @@
+{
+  "name": "World Cup 2026 - Daily Briefing",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "6158998b-9df3-4862-87d6-ece9c9b0eaaf",
+      "name": "Every Day 08:00 IL (06:00 UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1136,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.football-data.org/v4/matches",
+        "sendQuery": true,
+        "specifyQuery": "=keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "competitions",
+              "value": "WC"
+            },
+            {
+              "name": "dateFrom",
+              "value": "={{ new Date().toISOString().slice(0, 10) }}"
+            },
+            {
+              "name": "dateTo",
+              "value": "={{ new Date(Date.now() + 172800000).toISOString().slice(0, 10) }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Auth-Token",
+              "value": "YOUR_FOOTBALL_DATA_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11cecaa8-6495-4daf-9729-3451ee11ef48",
+      "name": "Fetch Next World Cup Fixtures",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -912,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst matches = data.matches || [];\n\nif (matches.length === 0) {\n  return [{ json: { hasGames: false } }];\n}\n\nconst upcoming = matches.filter(m => m.status === 'TIMED' || m.status === 'SCHEDULED');\n\nif (upcoming.length === 0) {\n  return [{ json: { hasGames: false } }];\n}\n\nreturn upcoming.map(m => ({\n  json: {\n    hasGames: true,\n    fixtureId: m.id,\n    date: m.utcDate,\n    homeTeam: m.homeTeam.name,\n    awayTeam: m.awayTeam.name,\n    venue: m.venue || 'לא ידוע',\n    round: m.stage.replace(/_/g, ' ') + ' - ' + (m.group || '').replace(/_/g, ' ')\n  }\n}));"
+      },
+      "id": "fb05ba7c-5669-4a65-ac60-118d35411591",
+      "name": "Filter Games in Next 24 Hours",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -688,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "check-has-games",
+              "leftValue": "={{ $json.hasGames }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2aef8888-1014-4fdb-b498-c848ce8bd68e",
+      "name": "Any Games Today?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID_1",
+        "text": "🌍 בריף מונדיאל 2026  😴 אין משחקים ב-24 השעות הקרובות. תנוח ותתכונן למשחקים הבאים!",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "d94a2aa3-5d07-4ef5-acfe-a7a48a739596",
+      "name": "Send No Games Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [
+        -240,
+        128
+      ],
+      "webhookId": "a34e837b-937b-4556-a22e-35425f32a7bb",
+      "credentials": {
+        "telegramApi": {
+          "id": "9b78xHRm309hyxcl",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const groqItems = $input.all();\nconst today = new Date().toLocaleDateString('he-IL', {\n  timeZone: 'Asia/Jerusalem',\n  weekday: 'long',\n  day: 'numeric',\n  month: 'long'\n});\nconst todayDate = new Date().toISOString().slice(0, 10);\n\nconst messages = groqItems.map(item => {\n  const analysis = (item.json.choices[0].message.content || '')\n    .replace(/\\*\\*/g, '')\n    .replace(/\\\\n/g, '\\n');\n\n  // Get team names directly from Attach Game Data\n  const homeTeam = item.json.homeTeam || '';\n  const awayTeam = item.json.awayTeam || '';\n\n  // Try to extract predicted score like \"2-1\" or \"1-0\"\n  const scoreMatch = analysis.match(/(\\d+)\\s*[-–]\\s*(\\d+)/);\n  const predictedHomeScore = scoreMatch ? scoreMatch[1] : '';\n  const predictedAwayScore = scoreMatch ? scoreMatch[2] : '';\n\n  // Try to extract direction\n  let predictedDirection = '';\n  if (analysis.includes('ניצחון בית') || analysis.includes('ניצחון לקבוצה הביתית')) {\n    predictedDirection = 'HOME';\n  } else if (analysis.includes('תיקו') || analysis.includes('שוויון')) {\n    predictedDirection = 'DRAW';\n  } else if (analysis.includes('ניצחון חוץ') || analysis.includes('ניצחון לקבוצת החוץ')) {\n    predictedDirection = 'AWAY';\n  } else if (homeTeam && analysis.includes(homeTeam)) {\n    predictedDirection = 'HOME';\n  } else {\n    // Check if the analysis mentions the home team winning\n    const winMatch = analysis.match(/(\\d+)-(\\d+)/);\n    if (winMatch) {\n      const home = parseInt(winMatch[1]);\n      const away = parseInt(winMatch[2]);\n      if (home > away) predictedDirection = 'HOME';\n      else if (away > home) predictedDirection = 'AWAY';\n      else predictedDirection = 'DRAW';\n    }\n  }\n\n  // Try to extract confidence\n  let confidence = '';\n  if (analysis.includes('גבוה')) confidence = 'HIGH';\n  else if (analysis.includes('בינוני')) confidence = 'MEDIUM';\n  else if (analysis.includes('נמוך')) confidence = 'LOW';\n\n  return {\n    message: `⚽ ${homeTeam} נגד ${awayTeam}\\n\\n${analysis}\\n${'─'.repeat(20)}`,\n    prediction: {\n      date: todayDate,\n      homeTeam,\n      awayTeam,\n      predictedHomeScore,\n      predictedAwayScore,\n      predictedDirection,\n      confidence\n    }\n  };\n});\n\nconst finalMessage = `🌍 בריף מונדיאל 2026 - ${today}\\n⚽ ${groqItems.length} משחקים ב-24 השעות הקרובות\\n\\n` +\n  messages.map(m => m.message).join('\\n\\n') +\n  '\\n\\n🤖 נוצר על ידי ה-Scout האישי שלך';\n\nreturn [{ \n  json: { \n    finalMessage,\n    predictions: messages.map(m => m.prediction)\n  } \n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        -64
+      ],
+      "id": "55df44d6-5030-4f5e-ae7a-2ed1bd6b90bc",
+      "name": "Extract Groq Response"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_GROQ_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a football research agent. You only gather and summarize facts (injuries, form, context). You never predict scores or outcomes - that is a different agent's job.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"={{ $json.researchPrompt }}\"\n    }\n  ],\n  \"max_tokens\": 400\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        880,
+        -160
+      ],
+      "id": "26a4881a-4e79-4876-bb45-93d7c1b0af72",
+      "name": "Research Agent (Groq)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst promptItems = $('Build Research Prompt').all();\n\nreturn items.map((item, index) => {\n  const researchSummary = (item.json.choices?.[0]?.message?.content || '').trim();\n  const meta = promptItems[index]?.json || {};\n  return {\n    json: {\n      researchSummary,\n      homeTeam: meta.homeTeam || '',\n      awayTeam: meta.awayTeam || '',\n      historyText: meta.historyText || ''\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        -160
+      ],
+      "id": "parse-research-agent-output-0001",
+      "name": "Parse Research Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "const analystPrompt = ('אתה סוכן אנליסט וניבוי בכדורגל. קיבלת מסוכן המחקר סיכום עובדתי על המשחק ' + $json.homeTeam + ' נגד ' + $json.awayTeam + '. סיכום המחקר: ' + $json.researchSummary + '. תוצאות אחרונות במונדיאל (היסטוריה): ' + $json.historyText + '. בהתבסס על כל המידע הזה, ספק: 1. ניתוח קצר 2. תחזית תוצאה מדויקת עם מספרים כמו 2-1 או 1-0 (חובה לציין מספרים) 3. כיוון (ניצחון בית/תיקו/ניצחון חוץ) 4. רמת ביטחון (גבוה/בינוני/נמוך). בעברית, עד 150 מילים.').replace(/[\\x00-\\x1F\\x7F]/g, ' ');\n\nreturn { json: { analystPrompt: analystPrompt, homeTeam: $json.homeTeam, awayTeam: $json.awayTeam } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        -160
+      ],
+      "id": "build-analyst-prompt-0001",
+      "name": "Build Analyst Prompt"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_GROQ_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a football prediction analyst. Base your prediction strictly on the research summary and historical results you are given - do not invent facts that were not provided to you.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"={{ $json.analystPrompt }}\"\n    }\n  ],\n  \"max_tokens\": 800\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1552,
+        -160
+      ],
+      "id": "analyst-agent-groq-0001",
+      "name": "Analyst Agent (Groq)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://google.serper.dev/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-KEY",
+              "value": "YOUR_SERPER_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q\": \"={{ $json.homeTeam + ' vs ' + $json.awayTeam + ' World Cup 2026 preview injuries form' }}\",\n  \"num\": 5,\n  \"hl\": \"en\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -240,
+        -64
+      ],
+      "id": "d3bd6a21-fe0f-4d32-871d-2525c74d06d4",
+      "name": "Search Team News"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const searchResult = $input.item.json;\n\n// Skip if this is a Google Sheets row (has 'Date' field but no 'searchParameters')\nif (!searchResult.searchParameters || !searchResult.organic) {\n  return { json: { skip: true, researchPrompt: 'skip', homeTeam: '', awayTeam: '', historyText: '' } };\n}\n\nconst query = (searchResult.searchParameters?.q || '').replace('=', '').replace(' World Cup 2026 preview injuries form', '');\nconst teams = query.split(' vs ');\nconst homeTeam = teams[0]?.trim() || 'Unknown';\nconst awayTeam = teams[1]?.trim() || 'Unknown';\n\nconst news = searchResult.organic || [];\nconst newsText = news.map(r => r.title + ': ' + r.snippet).join(' | ');\nconst cleanNewsText = newsText.replace(/\"/g, \"'\").replace(/\\n/g, ' ').replace(/\\r/g, ' ');\n\n// Keep the history text aside - it will be handed to the Analyst Agent later, not to Research Agent\nconst historyText = $('Fetch Match History').all().map(r => \n  r.json.HomeTeam + ' ' + r.json.HomeScore + '-' + r.json.AwayScore + ' ' + r.json.AwayTeam + ' (' + r.json.Date + ')'\n).join(' | ');\n\nconst researchPrompt = ('אתה סוכן מחקר בכדורגל. תפקידך היחיד הוא לאסוף ולסכם מידע עדכני - אתה אינו מנבא תוצאות ואינך קובע כיוון ניצחון. המשחק: ' + homeTeam + ' נגד ' + awayTeam + '. תוצאות חיפוש: ' + cleanNewsText + '. סכם ב-4 סעיפים קצרים: 1. מצב פציעות ושחקנים מפתח 2. פורמה עדכנית של כל קבוצה 3. עובדות טקטיות או הקשר רלוונטי מהחדשות 4. כל דבר יוצא דופן שכדאי לדעת. בעברית, עד 120 מילים. אל תנחש תוצאה.').replace(/[\\x00-\\x1F\\x7F]/g, ' ');\n\nreturn { json: { skip: false, researchPrompt: researchPrompt, homeTeam: homeTeam, awayTeam: awayTeam, historyText: historyText } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        -64
+      ],
+      "id": "9510781a-8d69-4c57-bacb-28e7a570bc0a",
+      "name": "Build Research Prompt"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "World Cup 2026 - Match History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -240,
+        -256
+      ],
+      "id": "3e41c6d9-bcba-4970-8da9-8f0f3ac3e5f5",
+      "name": "Fetch Match History",
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ygDzT0YA6ktOj5mY",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -16,
+        -64
+      ],
+      "id": "74fae205-4151-40be-b6dd-978b52bf7dfc",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ced7076b-e388-471f-8151-7197360c30a9",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        432,
+        -64
+      ],
+      "id": "83987021-11b1-406f-afe9-1767308fb58d",
+      "name": "Skip Empty"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID_1",
+        "text": "=={{ $('Extract Groq Response').first().json.finalMessage.replace(/\\\\n/g, '\\n') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        128
+      ],
+      "id": "dfbeabcb-bba8-437a-8c45-08be3b759551",
+      "name": "Send to Tomer",
+      "webhookId": "4c714306-6c25-40c7-ba24-d61ba974bd5b",
+      "credentials": {
+        "telegramApi": {
+          "id": "9b78xHRm309hyxcl",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID_2",
+        "text": "=={{ $('Extract Groq Response').first().json.finalMessage.replace(/\\\\n/g, '\\n') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        -64
+      ],
+      "id": "12fc5149-7406-4318-bb2c-9dd89dca6858",
+      "name": "Send to Noa",
+      "webhookId": "daa3cd1d-71cf-420b-ac19-5a7f920ab7b9",
+      "credentials": {
+        "telegramApi": {
+          "id": "9b78xHRm309hyxcl",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID_3",
+        "text": "=={{ $('Extract Groq Response').first().json.finalMessage.replace(/\\\\n/g, '\\n') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        -256
+      ],
+      "id": "ceedddb1-aabb-42d7-a876-e2e657e4d97e",
+      "name": "Send A message to nir",
+      "webhookId": "f444bb71-7ca3-42ef-b843-13286fd76ed0",
+      "credentials": {
+        "telegramApi": {
+          "id": "9b78xHRm309hyxcl",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        -64
+      ],
+      "id": "c8f80ae5-f8f1-4e1d-bc0d-fb2ecd769ced",
+      "name": "Wait",
+      "webhookId": "51ee14af-8028-4e6a-8a28-200bcbf56482"
+    },
+    {
+      "parameters": {
+        "jsCode": "const predictions = $input.first().json.predictions || [];\n\nreturn predictions.map(p => ({\n  json: {\n    Date: String(p.date),\n    HomeTeam: String(p.homeTeam),\n    AwayTeam: String(p.awayTeam),\n    PredictedHomeScore: String(p.predictedHomeScore),\n    PredictedAwayScore: String(p.predictedAwayScore),\n    PredictedDirection: String(p.predictedDirection),\n    Confidence: String(p.confidence),\n    ActualHomeScore: '',\n    ActualAwayScore: '',\n    ScoreCorrect: '',\n    DirectionCorrect: ''\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        -64
+      ],
+      "id": "51f65e88-6ac3-41ef-87dc-82755b54357c",
+      "name": "Save Predictions"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "World Cup 2026 - Match History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1202613193,
+          "mode": "list",
+          "cachedResultName": "Predictions",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=1202613193"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.Date }}",
+            "HomeTeam": "={{ $json.HomeTeam }}",
+            "PredictedHomeScore": "={{ $json.PredictedHomeScore }}",
+            "PredictedAwayScore": "={{ $json.PredictedAwayScore }}",
+            "PredictedDirection": "={{ $json.PredictedDirection }}",
+            "Confidence": "={{ $json.Confidence }}",
+            "ActualHomeScore": "={{ $json.ActualHomeScore }}",
+            "ActualAwayScore": "={{ $json.ActualAwayScore }}",
+            "ScoreCorrect": "={{ $json.ScoreCorrect }}",
+            "DirectionCorrect": "={{ $json.DirectionCorrect }}",
+            "AwayTeam": "={{ $json.AwayTeam }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "HomeTeam",
+              "displayName": "HomeTeam",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AwayTeam",
+              "displayName": "AwayTeam",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PredictedHomeScore",
+              "displayName": "PredictedHomeScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PredictedAwayScore",
+              "displayName": "PredictedAwayScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PredictedDirection",
+              "displayName": "PredictedDirection",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ActualHomeScore",
+              "displayName": "ActualHomeScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ActualAwayScore",
+              "displayName": "ActualAwayScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ScoreCorrect",
+              "displayName": "ScoreCorrect",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DirectionCorrect",
+              "displayName": "DirectionCorrect",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1776,
+        -64
+      ],
+      "id": "661a5998-b3a5-4b62-b0ce-9bd3ef905aa7",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ygDzT0YA6ktOj5mY",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const groqItems = $input.all();\nconst gameItems = $('Build Analyst Prompt').all();\n\nreturn groqItems.map((item, index) => ({\n  json: {\n    ...item.json,\n    homeTeam: gameItems[index]?.json.homeTeam || '',\n    awayTeam: gameItems[index]?.json.awayTeam || ''\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1776,
+        -160
+      ],
+      "id": "378c5496-09f7-448c-9a58-276b687697ec",
+      "name": "Attach Game Data"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Day 08:00 IL (06:00 UTC)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Next World Cup Fixtures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Next World Cup Fixtures": {
+      "main": [
+        [
+          {
+            "node": "Filter Games in Next 24 Hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Games in Next 24 Hours": {
+      "main": [
+        [
+          {
+            "node": "Any Games Today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Games Today?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Match History",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Search Team News",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send No Games Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Groq Response": {
+      "main": [
+        [
+          {
+            "node": "Save Predictions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Team News": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Fetch Match History": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Build Research Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Empty": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Noa": {
+      "main": [
+        []
+      ]
+    },
+    "Send A message to nir": {
+      "main": [
+        []
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Research Agent (Groq)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Predictions": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send to Tomer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send to Noa",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send A message to nir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Game Data": {
+      "main": [
+        [
+          {
+            "node": "Extract Groq Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Research Prompt": {
+      "main": [
+        [
+          {
+            "node": "Skip Empty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research Agent (Groq)": {
+      "main": [
+        [
+          {
+            "node": "Parse Research Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Research Output": {
+      "main": [
+        [
+          {
+            "node": "Build Analyst Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Analyst Prompt": {
+      "main": [
+        [
+          {
+            "node": "Analyst Agent (Groq)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyst Agent (Groq)": {
+      "main": [
+        [
+          {
+            "node": "Attach Game Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a5f0992a-d218-41e1-9e8c-fc707c9b2f96",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5a44e0e30a505a50096878e926fffc1d85aea16e3838f9f0ad68f92a9d9b95be"
+  },
+  "nodeGroups": [],
+  "id": "eHf00WO7yBahBkPb",
+  "tags": []
+}

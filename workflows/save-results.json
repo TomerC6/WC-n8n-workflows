@@ -1,0 +1,546 @@
+{
+  "name": "World Cup 2026 - Save Results",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */3 * * *"
+            }
+          ]
+        }
+      },
+      "id": "74a399f4-50d5-4091-ba16-cbdbf3b8ca6a",
+      "name": "Every 3 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -880,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.football-data.org/v4/matches",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "competitions",
+              "value": "WC"
+            },
+            {
+              "name": "status",
+              "value": "FINISHED"
+            },
+            {
+              "name": "dateFrom",
+              "value": "={{ new Date(Date.now() - 777600000).toISOString().slice(0, 10) }}"
+            },
+            {
+              "name": "dateTo",
+              "value": "={{ new Date(Date.now() + 86400000).toISOString().slice(0, 10) }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Auth-Token",
+              "value": "YOUR_FOOTBALL_DATA_API_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2355c98-b663-4489-9621-c26dff11b241",
+      "name": "Fetch Finished Matches",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -656,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const matches = $input.first().json.matches || [];\n\nif (matches.length === 0) {\n  return [{ json: { hasResults: false } }];\n}\n\nreturn matches.map(m => ({\n  json: {\n    hasResults: true,\n    date: m.utcDate.slice(0, 10),\n    homeTeam: m.homeTeam.name,\n    awayTeam: m.awayTeam.name,\n    homeScore: m.score.fullTime.home,\n    awayScore: m.score.fullTime.away,\n    status: m.status,\n    round: m.stage.replace(/_/g, ' ') + ' - ' + (m.group || '').replace(/_/g, ' '),\n    scorers: ''\n  }\n}));\n"
+      },
+      "id": "ca5f71a9-e697-4030-8869-d0b5c5743ae6",
+      "name": "Format Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "check-has-results",
+              "leftValue": "={{ $json.hasResults }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0a84dfe9-a59a-4171-8c4b-aecbcd7c8ebb",
+      "name": "Any Results?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.date }}",
+            "HomeTeam": "={{ $json.homeTeam }}",
+            "AwayTeam": "={{ $json.awayTeam }}",
+            "HomeScore": "={{ $json.homeScore }}",
+            "AwayScore": "={{ $json.awayScore }}",
+            "Status": "={{ $json.status }}",
+            "Round": "={{ $json.round }}",
+            "Scorers": "={{ $json.scorers }}"
+          },
+          "matchingColumns": [
+            "HomeTeam",
+            "AwayTeam",
+            "Date"
+          ],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string"
+            },
+            {
+              "id": "HomeTeam",
+              "displayName": "HomeTeam",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string"
+            },
+            {
+              "id": "AwayTeam",
+              "displayName": "AwayTeam",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string"
+            },
+            {
+              "id": "HomeScore",
+              "displayName": "HomeScore",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "number"
+            },
+            {
+              "id": "AwayScore",
+              "displayName": "AwayScore",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "number"
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string"
+            },
+            {
+              "id": "Round",
+              "displayName": "Round",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string"
+            },
+            {
+              "id": "Scorers",
+              "displayName": "Scorers",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2ad4139e-c79b-4a61-a794-2b03ff4ddb21",
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ygDzT0YA6ktOj5mY",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "World Cup 2026 - Match History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1202613193,
+          "mode": "list",
+          "cachedResultName": "Predictions",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=1202613193"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        0
+      ],
+      "id": "abc58f0f-96eb-4951-9109-464d6e0e94a7",
+      "name": "Read Predictions",
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ygDzT0YA6ktOj5mY",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $('Format Results').all();\nconst predictions = $('Read Predictions').all();\nconst updates = [];\n\nresults.forEach(result => {\n  const r = result.json;\n  const resultDate = r.date;\n  \n  predictions.forEach(pred => {\n    const p = pred.json;\n    \n    // Only match same date\n    if (p.Date !== resultDate) return;\n    \n    const homeMatch = p.HomeTeam && r.homeTeam && \n      (p.HomeTeam.toLowerCase().includes(r.homeTeam.toLowerCase()) || \n       r.homeTeam.toLowerCase().includes(p.HomeTeam.toLowerCase()));\n    const awayMatch = p.AwayTeam && r.awayTeam && \n      (p.AwayTeam.toLowerCase().includes(r.awayTeam.toLowerCase()) || \n       r.awayTeam.toLowerCase().includes(p.AwayTeam.toLowerCase()));\n    \n    if (homeMatch && awayMatch) {\n      let actualDirection = '';\n      if (r.homeScore > r.awayScore) actualDirection = 'HOME';\n      else if (r.awayScore > r.homeScore) actualDirection = 'AWAY';\n      else actualDirection = 'DRAW';\n      \n      const scoreCorrect = (p.PredictedHomeScore == r.homeScore && p.PredictedAwayScore == r.awayScore) ? 'YES' : 'NO';\n      const directionCorrect = (p.PredictedDirection === actualDirection) ? 'YES' : 'NO';\n      \n      updates.push({\n        json: {\n          row_number: p.row_number,\n          ActualHomeScore: r.homeScore,\n          ActualAwayScore: r.awayScore,\n          ScoreCorrect: scoreCorrect,\n          DirectionCorrect: directionCorrect\n        }\n      });\n    }\n  });\n});\n\nif (updates.length === 0) {\n  return [{ json: { message: 'No matches found to update' } }];\n}\n\nreturn updates;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "20a3732b-b72b-429c-b04e-777667e1ed54",
+      "name": "Match Results to Predictions"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "World Cup 2026 - Match History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1202613193,
+          "mode": "list",
+          "cachedResultName": "Predictions",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=1202613193"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "=={{ $json.row_number }}",
+            "ActualHomeScore": "=={{ $json.ActualHomeScore }}",
+            "ActualAwayScore": "=={{ $json.ActualAwayScore }}",
+            "ScoreCorrect": "=={{ $json.ScoreCorrect }}",
+            "DirectionCorrect": "=={{ $json.DirectionCorrect }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "HomeTeam",
+              "displayName": "HomeTeam",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "AwayTeam",
+              "displayName": "AwayTeam",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "PredictedHomeScore",
+              "displayName": "PredictedHomeScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "PredictedAwayScore",
+              "displayName": "PredictedAwayScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "PredictedDirection",
+              "displayName": "PredictedDirection",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Confidence",
+              "displayName": "Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ActualHomeScore",
+              "displayName": "ActualHomeScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ActualAwayScore",
+              "displayName": "ActualAwayScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ScoreCorrect",
+              "displayName": "ScoreCorrect",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DirectionCorrect",
+              "displayName": "DirectionCorrect",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        624,
+        0
+      ],
+      "id": "aa2f0898-78ca-4003-ab98-5e94a9c1c180",
+      "name": "Update Predictions",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ygDzT0YA6ktOj5mY",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 3 Hours": {
+      "main": [
+        [
+          {
+            "node": "Fetch Finished Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Finished Matches": {
+      "main": [
+        [
+          {
+            "node": "Format Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Results": {
+      "main": [
+        [
+          {
+            "node": "Any Results?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Results?": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Read Predictions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Predictions": {
+      "main": [
+        [
+          {
+            "node": "Match Results to Predictions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Results to Predictions": {
+      "main": [
+        [
+          {
+            "node": "Update Predictions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "954397e9-0c9a-495c-aaaa-7d03da720ca2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5a44e0e30a505a50096878e926fffc1d85aea16e3838f9f0ad68f92a9d9b95be"
+  },
+  "nodeGroups": [],
+  "id": "Q7pt0DoZGErkmf6S",
+  "tags": []
+}

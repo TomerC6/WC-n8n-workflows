@@ -1,0 +1,268 @@
+{
+  "name": "World Cup Bot - Subscribe",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "14d73c5d-82e8-402f-b0d4-4bbc4f07d089",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -656,
+        112
+      ],
+      "webhookId": "3496850f-d87f-4ff2-963d-b73e2a602132",
+      "credentials": {
+        "telegramApi": {
+          "id": "9b78xHRm309hyxcl",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const message = $input.first().json.message;\nconst chatId = message?.chat?.id?.toString();\nconst firstName = message?.from?.first_name || '';\nconst username = message?.from?.username || '';\nconst text = message?.text || '';\n\nreturn [{ json: { chatId, firstName, username, text, isStart: text === '/start', isStop: text === '/stop' } }];\n"
+      },
+      "id": "2f7b2d46-9e10-4cd7-9e91-4df49307f0f7",
+      "name": "Parse Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "check-start",
+              "leftValue": "={{ $json.isStart }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "acc75495-28a9-4623-9a4f-5975744af3b8",
+      "name": "Is /start?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Subscribers",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ChatID": "={{ $json.chatId }}",
+            "Name": "={{ $json.firstName }}",
+            "Username": "={{ $json.username }}",
+            "JoinDate": "={{ new Date().toISOString().slice(0,10) }}"
+          },
+          "matchingColumns": [
+            "ChatID"
+          ],
+          "schema": [
+            {
+              "id": "ChatID",
+              "displayName": "ChatID",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string"
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string"
+            },
+            {
+              "id": "Username",
+              "displayName": "Username",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string"
+            },
+            {
+              "id": "JoinDate",
+              "displayName": "JoinDate",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": false,
+              "display": true,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5ab5417f-e1a2-4b9a-bb36-7fba47686ca5",
+      "name": "Save Subscriber",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ygDzT0YA6ktOj5mY",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Message').item.json.chatId }}",
+        "text": "🌍 ברוך הבא לבוט המונדיאל 2026!\n\nנרשמת בהצלחה לקבל בריף יומי עם:\n⚽ משחקי היום\n📊 ניתוח AI לכל משחק\n🎯 המלצות תחזית\n\nכל בוקר ב-08:00 תקבל את הבריף ישירות לכאן.\n\nבהצלחה! 🏆",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "89fd4737-d880-43e0-a51d-509e0630c829",
+      "name": "Send Welcome Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "webhookId": "844790d2-526b-493a-b867-f0a2e66c77cb",
+      "credentials": {
+        "telegramApi": {
+          "id": "9b78xHRm309hyxcl",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "אני לא מבין את הפקודה. שלח /start כדי להירשם לבריף היומי! 🌍",
+        "additionalFields": {}
+      },
+      "id": "ffcfa53f-0670-4ef3-a076-304e6394c85c",
+      "name": "Send Unknown Command",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        224
+      ],
+      "webhookId": "d430b029-d543-4c68-8e4a-49fa4bde07e8",
+      "credentials": {
+        "telegramApi": {
+          "id": "9b78xHRm309hyxcl",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Message": {
+      "main": [
+        [
+          {
+            "node": "Is /start?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is /start?": {
+      "main": [
+        [
+          {
+            "node": "Save Subscriber",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Unknown Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Subscriber": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "37f720d6-5d60-435b-b1b0-21196c64e301",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5a44e0e30a505a50096878e926fffc1d85aea16e3838f9f0ad68f92a9d9b95be"
+  },
+  "nodeGroups": [],
+  "id": "T7sGVfSfhAUXzKOg",
+  "tags": []
+}
