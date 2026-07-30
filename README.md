@@ -1,60 +1,202 @@
-# World Cup 2026 Prediction Bot 🌍⚽
+# 🌍⚽ בוט תחזיות מונדיאל 2026
+### מערכת סוכני AI אוטונומית לניתוח וניבוי משחקי כדורגל
 
-An autonomous multi-agent AI system built in [n8n](https://n8n.io/) that predicts World Cup 2026 match outcomes every morning and delivers them straight to Telegram — built for a friends' prediction competition, and later used as the basis of a final project for an Advanced ML/AI course.
+![n8n](https://img.shields.io/badge/Platform-n8n-orange?style=flat-square&logo=n8n)
+![Groq](https://img.shields.io/badge/LLM-Llama%203.3%2070B%20(Groq)-blue?style=flat-square)
+![Status](https://img.shields.io/badge/Status-Active-brightgreen?style=flat-square)
+![License](https://img.shields.io/badge/License-Academic-lightgrey?style=flat-square)
 
-## What it does
+> פרויקט גמר | קורס: יישומים מתקדמים בלמידת מכונה ובינה מלאכותית | נתיב 1 - מערכת מרובת סוכנים
+> מוגש על ידי תומר [שם משפחה] וטלי [שם משפחה]
 
-Every day at 08:00 IL time, the system:
-1. Checks which matches are happening in the next 24 hours (football-data.org)
-2. Searches the web for fresh news on each matchup — injuries, form, context (Serper)
-3. Runs **two separate LLM agents** on that information (Groq / llama-3.3-70b)
-4. Sends a formatted prediction briefing to a Telegram group
-5. Later, cross-checks predictions against real results
+---
 
-## Architecture
+## 📋 תוכן עניינים
 
-Two agents with distinct, separated responsibilities — a research agent never predicts, and a prediction agent never invents its own facts:
+- [סקירה כללית](#-סקירה-כללית)
+- [ארכיטקטורה](#-ארכיטקטורה)
+- [דרישות מקדימות](#-דרישות-מקדימות)
+- [התקנה והפעלה](#-התקנה-והפעלה)
+- [דוגמת שימוש](#-דוגמת-שימוש)
+- [תוצאות ובדיקות](#-תוצאות-ובדיקות)
+- [מגבלות](#-מגבלות)
+- [כיווני פיתוח](#-כיווני-פיתוח)
+- [מקורות](#-מקורות)
+
+---
+
+## 🔍 סקירה כללית
+
+מערכת **Multi-Agent** הרצה כ-workflow אוטונומי ב-n8n, שקמה כל בוקר במהלך מונדיאל 2026, בודקת אילו משחקים מתקיימים, אוספת מידע עדכני עליהם, ומפיקה תחזית מנומקת שנשלחת אוטומטית לכל מנוי בטלגרם. הפרויקט נולד מתחרות ניחושים בלתי-פורמלית בין חברים, והורחב לכדי פרויקט גמר אקדמי.
+
+המערכת בנויה משני סוכני AI אוטונומיים הפועלים בשרשרת, כשכל אחד מוגבל בתפקידו באופן מפורש כדי לצמצם הזיות (Hallucinations):
+
+| סוכן | תפקיד | מגבלה מפורשת |
+|------|--------|----------------|
+| 🔬 **Research Agent** | איסוף וסיכום עובדתי - פציעות, פורמה, הקשר טקטי | "אתה אינו מנבא תוצאות" |
+| 📊 **Analyst Agent** | ניבוי תוצאה מדויקת, כיוון ניצחון ורמת ביטחון | "בסס את התחזית אך ורק על הנתונים שסופקו לך" |
+
+### ✨ יכולות עיקריות
+- ✅ ניטור אוטומטי של לוח משחקי המונדיאל וזיהוי משחקים ב-24 השעות הקרובות
+- ✅ חיפוש רשת חי (Serper) לאיסוף חדשות עדכניות טרם כל משחק
+- ✅ שני סוכני LLM נפרדים (Groq / Llama 3.3 70B) עם system prompts ייעודיים
+- ✅ זיכרון ארוך-טווח מבוסס Google Sheets (היסטוריית תוצאות מוזנת כקונטקסט)
+- ✅ ניהול מנויים דינמי בטלגרם (`/start` להרשמה, שידור אוטומטי לכל הרשומים)
+- ✅ רישום כל תחזית ומעקב דיוק לאורך זמן
+
+---
+
+## 🏗️ ארכיטקטורה
 
 ```
-football-data.org ──▶ Serper (web search) ──▶ Research Agent (Groq)
-                                                      │
-                                          research summary (facts only)
-                                                      ▼
-                        Google Sheets  ──▶  Analyst Agent (Groq)  ──▶  Google Sheets ──▶ Telegram
-                     (match history / memory)   (prediction)         (log)
+┌──────────────────────────────────────────────────────────┐
+│              Schedule Trigger — כל יום 08:00               │
+└───────────────────────────┬────────────────────────────────┘
+                             │
+              ┌──────────────▼──────────────┐
+              │   football-data.org API      │  ← משחקים קרובים
+              └──────────────┬──────────────┘
+                             │
+              ┌──────────────▼──────────────┐
+              │        Serper API             │  ← חיפוש חדשות/פציעות
+              └──────────────┬──────────────┘
+                             │
+              ┌──────────────▼──────────────┐
+              │   🔬 Research Agent (Groq)    │
+              │   סיכום עובדתי בלבד            │
+              └──────────────┬──────────────┘
+                             │  research summary
+              ┌──────────────▼──────────────┐
+   Google      │   📊 Analyst Agent (Groq)     │
+   Sheets ────▶│   תחזית + כיוון + ביטחון       │
+  (היסטוריה,  │                                │
+   זיכרון)    └──────────────┬──────────────┘
+                             │
+              ┌──────────────▼──────────────┐
+              │   Google Sheets (Predictions)  │  ← רישום/זיכרון
+              └──────────────┬──────────────┘
+                             │
+              ┌──────────────▼──────────────┐
+              │   Telegram Bot API             │  ← שידור לכל המנויים
+              └────────────────────────────────┘
 ```
 
-| Agent | Role | Constraint |
-|---|---|---|
-| **Research Agent** | Summarizes injuries, form, and context from live web search results | Explicitly instructed never to predict a score |
-| **Analyst Agent** | Produces the final score / winner / confidence prediction | Explicitly instructed to base its answer only on the research summary + historical data it's given |
+---
 
-## Workflows
+## ⚙️ דרישות מקדימות
 
-| File | Trigger | Purpose |
-|---|---|---|
-| `workflows/subscribe.json` | Telegram `/start` | Registers a user's chat ID for the daily briefing |
-| `workflows/daily-briefing.json` | Every day, 08:00 | Core two-agent prediction pipeline |
-| `workflows/save-results.json` | Every 3 hours | Saves finished match results, attempts to reconcile them against past predictions |
+- [n8n](https://n8n.io/) — Self-hosted או Cloud
+- חשבון [Groq Console](https://console.groq.com/) לקבלת API Key (חינמי)
+- חשבון [Serper.dev](https://serper.dev/) לחיפוש רשת (חינמי, עד 2,500 בקשות)
+- חשבון [football-data.org](https://www.football-data.org/) לנתוני לוח משחקים (חינמי)
+- חשבון Google עם Google Sheets API מופעל
+- בוט טלגרם (נוצר דרך [@BotFather](https://t.me/BotFather))
 
-## Setup
+---
 
-1. Import all three JSON files into your n8n instance.
-2. Fill in credentials for: Telegram Bot API, Google Sheets OAuth2, and set your own values for the placeholders below (each workflow file has these as plain string placeholders to replace):
-   - `YOUR_GROQ_API_KEY` — [console.groq.com](https://console.groq.com)
-   - `YOUR_SERPER_API_KEY` — [serper.dev](https://serper.dev)
-   - `YOUR_FOOTBALL_DATA_API_TOKEN` — [football-data.org](https://www.football-data.org)
-   - `YOUR_GOOGLE_SHEET_ID` — a Google Sheet with `Sheet1` (results), `Predictions`, and `Subscribers` tabs
-   - `YOUR_TELEGRAM_CHAT_ID_*` — chat IDs to receive the daily briefing
-3. Activate the workflows.
+## 🚀 התקנה והפעלה
 
-## Known limitations
+### 1. ייבוא ה-Workflows ל-n8n
+שלושת הקבצים בתיקיית `workflows/` מיובאים בנפרד דרך **Import from File**:
 
-This was a course project, not a production system — see the full write-up for details, but in short:
-- The automatic result-matching logic in `save-results.json` doesn't reliably reconcile predictions with results in real time (a manual/offline analysis was needed instead).
-- The Analyst Agent shows a strong home-team bias — its prediction accuracy is statistically indistinguishable from a naive "always predict the home team wins" baseline.
-- LLM output is parsed with regex rather than structured JSON output, which is fragile.
+| קובץ | טריגר | תפקיד |
+|------|--------|--------|
+| `subscribe.json` | הודעת `/start` בטלגרם | רישום מנוי חדש לגיליון Subscribers |
+| `daily-briefing.json` | כל יום, 08:00 | ליבת מערכת שני הסוכנים - מייצר ומשדר את הבריף היומי |
+| `save-results.json` | כל 3 שעות | שומר תוצאות משחקים שהסתיימו |
 
-## Stack
+### 2. הגדרת Credentials והחלפת ה-Placeholders
+בכל אחד מקבצי ה-JSON קיימים ערכי placeholder שיש להחליף בערכים אמיתיים לפני ההפעלה:
 
-n8n · Groq API (Llama 3.3 70B) · Serper API · football-data.org API · Google Sheets · Telegram Bot API
+```
+YOUR_GROQ_API_KEY              →  מפתח מ-console.groq.com
+YOUR_SERPER_API_KEY            →  מפתח מ-serper.dev
+YOUR_FOOTBALL_DATA_API_TOKEN   →  מפתח מ-football-data.org
+YOUR_GOOGLE_SHEET_ID           →  ה-ID של גיליון Google Sheets עם שלוש לשוניות:
+                                   Sheet1 (תוצאות) / Predictions (תחזיות) / Subscribers (מנויים)
+YOUR_ADMIN_TELEGRAM_CHAT_ID    →  ה-Chat ID שלך, לקבלת התראות סטטוס פנימיות
+```
+
+כמו כן יש לחבר Credentials אמיתיים ב-n8n עבור Telegram API ו-Google Sheets OAuth2.
+
+### 3. הפעלה
+מפעילים (Activate) את שלושת ה-workflows. מרגע זה המערכת פועלת אוטונומית ללא צורך בהתערבות יומיומית.
+
+---
+
+## 💬 דוגמת שימוש
+
+**קלט:** משתמש שולח `/start` לבוט → נרשם אוטומטית לגיליון Subscribers ומקבל הודעת ברוכים הבאים.
+
+**פלט יומי לדוגמה** (מבנה ההודעה שמפיקה המערכת בפועל):
+```
+🌍 בריף מונדיאל 2026 — יום שלישי, 23 ביוני
+
+⚽ שווייץ נגד קנדה
+📊 ניתוח: שווייץ מגיעה עם הרכב יציב ושתי פציעות קלות בהגנה
+   הקנדית; פורמת קבוצת הבית טובה משמעותית משתי המשחקים
+   האחרונים.
+🎯 תחזית: 2-1 לשווייץ
+🧭 כיוון: ניצחון בית | רמת ביטחון: בינונית
+```
+
+---
+
+## 📊 תוצאות ובדיקות
+
+מתוך 34 תחזיות שהמערכת הפיקה בפועל במהלך המונדיאל, 21 היו ניתנות להשוואה מול תוצאה אמיתית שהתקיימה (השאר - שיבוצי נוקאאוט זמניים שהשתנו, או כשלי חילוץ שם קבוצה). דוגמאות נבחרות:
+
+| משחק | תחזית | תוצאה בפועל | כיוון נכון? | תוצאה מדויקת? |
+|------|--------|---------------|:---:|:---:|
+| Bosnia-Herzegovina vs Qatar | 2-0 | 3-1 | ✅ | ❌ |
+| Switzerland vs Canada | 2-1 | 2-1 | ✅ | ✅ |
+| Morocco vs Haiti | 2-0 | 4-2 | ✅ | ❌ |
+| Scotland vs Brazil | 2-1 | 0-3 | ❌ | ❌ |
+| South Africa vs Canada | 2-1 | 0-1 | ❌ | ❌ |
+| Brazil vs Japan | 2-0 | 2-1 | ✅ | ❌ |
+
+**סיכום דיוק (n=21):**
+
+| מדד | תוצאה |
+|---|---|
+| כיוון ניצחון נכון (בית/תיקו/חוץ) | 66.7% |
+| Baseline נאיבי - "תמיד ניצחון בית" | 66.7% |
+| תוצאה מספרית מדויקת | 9.5% |
+
+> הממצא המרכזי מהבדיקה: דיוק המערכת זהה סטטיסטית ל-Baseline הטריוויאלי ביותר שיש. פירוט מלא ב[דוח הפרויקט המלא](#-מקורות).
+
+---
+
+## ⚠️ מגבלות
+
+- **הטיה לניצחון בית**: סוכן הניתוח חוזה ניצחון קבוצת הבית ב-90% מהמקרים, ולא באמת מבחין בין משחק למשחק על סמך המחקר שקיבל
+- **שיבוצי נוקאאוט זמניים**: כ-30% מהתחזיות בוזבזו על שיבוצים שה-API החזיר כ"צפויים" לפני שהתקבעו סופית
+- **פירסור טקסט חופשי (Regex)**: חילוץ רמת הביטחון מהטקסט החופשי של ה-LLM הצליח רק ב-32% מהמקרים
+- **מדידה עצמית**: מנגנון ההתאמה האוטומטי בין תוצאות לתחזיות לא פעל באופן מלא בזמן אמת
+- **לא כלי הימורים**: המערכת נועדה לצרכים אקדמיים/שעשועיים בלבד ואינה מיועדת לשימוש בהימורים אמיתיים
+
+---
+
+## 🔮 כיווני פיתוח
+
+- [ ] מעבר ל-Structured Output (JSON mode) בקריאות ה-Groq API במקום פירסור Regex
+- [ ] בדיקת "סופיות שיבוץ" לפני הרצת סוכנים על משחקי נוקאאוט
+- [ ] הוספת קלט מובנה נוסף (למשל דירוג FIFA) כדי לצמצם את ההטיה לניצחון בית
+- [ ] תיקון מפתח ההתאמה האוטומטי בין גיליון ההיסטוריה לגיליון התחזיות
+- [ ] הוספת סוכן שלישי (Verifier/QA) שבודק עקביות לפני שידור
+- [ ] מעבר למנגנון Credentials מובנה של n8n לכלל המפתחות
+
+---
+
+## 📚 מקורות
+
+- [n8n Documentation](https://docs.n8n.io)
+- [Groq API Documentation](https://console.groq.com/docs)
+- [Serper API Documentation](https://serper.dev/)
+- [football-data.org API Documentation](https://www.football-data.org/documentation/quickstart)
+- [Telegram Bot API](https://core.telegram.org/bots/api)
+- דוח הפרויקט המלא (README אקדמי, כולל ניתוח שגיאות מפורט) - מצורף כקובץ Word בהגשה
+
+---
+
+> ⚠️ **Disclaimer**: פרויקט זה נועד למטרות אקדמיות ושעשועיות בלבד (תחרות ניחושים בין חברים). אין לראות בתחזיות שהמערכת מפיקה כלי מקצועי או המלצה לכל שימוש, לרבות הימורים.
